@@ -48,6 +48,7 @@ public class SecurityConfig {
         return new InMemoryUserDetailsManager(admin);
     }
 
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http)
             throws Exception {
@@ -55,13 +56,17 @@ public class SecurityConfig {
         http
                 .csrf(csrf -> csrf.ignoringRequestMatchers(
                         "/webhook/whatsapp",
-                        "/webhook/whatsapp/**"
+                        "/webhook/whatsapp/**",
+                        "/api/products",
+                        "/api/products/**"
                 ))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/webhook/whatsapp",
                                 "/webhook/whatsapp/**",
-                                "/actuator/health"
+                                "/actuator/health",
+                                "/api/products",
+                                "/api/products/**"
                         ).permitAll()
                         .requestMatchers("/admin", "/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
@@ -71,4 +76,5 @@ public class SecurityConfig {
 
         return http.build();
     }
+
 }
