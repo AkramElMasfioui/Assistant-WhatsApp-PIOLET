@@ -1,7 +1,12 @@
-
 package com.piolet.piolet_whats.whatsapp.entity;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
 import java.time.Instant;
 
 @Entity
@@ -15,23 +20,27 @@ public class WebhookMessage {
     @Column(name = "whatsapp_message_id", nullable = false, unique = true)
     private String whatsappMessageId;
 
-    @Column(name = "sender", nullable = false)
+    @Column(nullable = false)
     private String sender;
 
-    @Column(name = "message_text", columnDefinition = "text")
+    @Column(name = "message_text")
     private String messageText;
 
     @Column(name = "received_at", nullable = false)
     private Instant receivedAt;
 
-    @Column(name = "status", nullable = false, length = 20)
-    private String status = "RECEIVED";
+    @Column(nullable = false)
+    private String status;
 
     protected WebhookMessage() {
     }
 
-    public WebhookMessage(String whatsappMessageId, String sender,
-                          String messageText, Instant receivedAt) {
+    public WebhookMessage(
+            String whatsappMessageId,
+            String sender,
+            String messageText,
+            Instant receivedAt
+    ) {
         this.whatsappMessageId = whatsappMessageId;
         this.sender = sender;
         this.messageText = messageText;

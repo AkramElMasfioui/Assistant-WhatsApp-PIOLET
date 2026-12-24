@@ -48,4 +48,21 @@ public class Product {
     public Integer getStock() {
         return stock;
     }
+
+    public void decreaseStock(int quantity) {
+        if (quantity <= 0) {
+            throw new IllegalArgumentException(
+                    "La quantité doit être supérieure à zéro."
+            );
+        }
+
+        if (quantity > this.stock) {
+            throw new IllegalArgumentException(
+                    "Stock insuffisant pour " + this.code
+            );
+        }
+
+        this.stock -= quantity;
+    }
+
 }

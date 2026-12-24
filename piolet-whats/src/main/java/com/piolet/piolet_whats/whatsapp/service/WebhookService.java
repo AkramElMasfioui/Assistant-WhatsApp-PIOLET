@@ -1,11 +1,11 @@
 
 package com.piolet.piolet_whats.whatsapp.service;
 
-import com.piolet.piolet_whats.whatsapp.entity.WebhookMessage;
 import com.piolet.piolet_whats.whatsapp.repository.WebhookMessageRepository;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,13 +20,14 @@ public class WebhookService {
             LoggerFactory.getLogger(WebhookService.class);
 
     private final WebhookMessageRepository messageRepository;
-    private final WebhookMessageProcessor messageProcessor;
+    private final ApplicationEventPublisher eventPublisher;
 
     public WebhookService(
             WebhookMessageRepository messageRepository,
-            WebhookMessageProcessor messageProcessor) {
+            ApplicationEventPublisher eventPublisher
+    ) {
         this.messageRepository = messageRepository;
-        this.messageProcessor = messageProcessor;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -49,30 +50,43 @@ public class WebhookService {
                         continue;
                     }
 
-                    if (messageRepository.existsByWhatsappMessageId(messageId)) {
-                        log.info("Message déjà reçu, ignoré : {}", messageId);
-                        continue;
-                    }
-
                     String messageText =
                             message.path("text").path("body").asText(null);
 
                     Instant receivedAt = parseTimestamp(
-                            message.path("timestamp").asText(null));
-
-                    WebhookMessage savedMessage = messageRepository.save(
-                            new WebhookMessage(
-                                    messageId,
-                                    sender,
-                                    messageText,
-                                    receivedAt
-                            )
+                            message.path("timestamp").asText(null)
                     );
 
-                    log.info("MESSAGE ENREGISTRÉ ID = {}", savedMessage.getId());
-                    log.info("DÉCLENCHEMENT DU PROCESSOR...");
+                    // Enregistrer uniquement si le message est nouveau
+                    int inserted = messageRepository.insertIfNotExists(
+                            messageId,
+                            sender,
+                            messageText,
+                            receivedAt
+                    );
 
-                    messageProcessor.processMessage(savedMessage.getId());
+                    if (inserted == 0) {
+                        log.info("Message déjà reçu, ignoré : {}", messageId);
+                        continue;
+                    }
+
+                    var savedMessage = messageRepository
+                            .findByWhatsappMessageId(messageId)
+                            .orElseThrow(() ->
+                                    new IllegalStateException(
+                                            "Message enregistré mais introuvable."
+                                    )
+                            );
+
+                    log.info(
+                            "MESSAGE ENREGISTRÉ ID = {}",
+                            savedMessage.getId()
+                    );
+
+                    // Déclencher le traitement après le commit
+                    eventPublisher.publishEvent(
+                            new WebhookMessageReceivedEvent(savedMessage.getId())
+                    );
                 }
             }
         }
