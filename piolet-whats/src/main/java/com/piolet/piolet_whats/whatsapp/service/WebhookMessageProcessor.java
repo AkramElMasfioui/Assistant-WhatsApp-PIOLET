@@ -1,6 +1,8 @@
 
 package com.piolet.piolet_whats.whatsapp.service;
 
+import com.piolet.piolet_whats.ai.AiConversationService;
+import com.piolet.piolet_whats.ai.AiProcessingException;
 import com.piolet.piolet_whats.whatsapp.entity.WebhookMessage;
 import com.piolet.piolet_whats.whatsapp.repository.WebhookMessageRepository;
 import com.piolet.piolet_whats.order.OrderService;
@@ -18,21 +20,31 @@ public class WebhookMessageProcessor {
     private static final Logger log =
             LoggerFactory.getLogger(WebhookMessageProcessor.class);
 
+    private static final String AUDIO_ERROR_MESSAGE =
+            "Je n'ai pas bien compris votre message vocal. "
+                    + "Pouvez-vous le répéter ou écrire votre demande par message texte ?";
+
     private final WebhookMessageRepository messageRepository;
     private final WhatsAppClient whatsAppClient;
+    private final AudioTranscriptionService audioTranscriptionService;
     private final OrderService orderService;
     private final QuoteMessageParser quoteMessageParser;
+    private final AiConversationService aiConversationService;
 
     public WebhookMessageProcessor(
             WebhookMessageRepository messageRepository,
             WhatsAppClient whatsAppClient,
+            AudioTranscriptionService audioTranscriptionService,
             OrderService orderService,
-            QuoteMessageParser quoteMessageParser
+            QuoteMessageParser quoteMessageParser,
+            AiConversationService aiConversationService
     ) {
         this.messageRepository = messageRepository;
         this.whatsAppClient = whatsAppClient;
+        this.audioTranscriptionService = audioTranscriptionService;
         this.orderService = orderService;
         this.quoteMessageParser = quoteMessageParser;
+        this.aiConversationService = aiConversationService;
     }
 
     @Async
@@ -50,9 +62,36 @@ public class WebhookMessageProcessor {
             messageRepository.save(message);
 
             String customerPhone = message.getSender();
-            String receivedText = message.getMessageText();
+            String receivedText;
 
-            String reply = buildReply(customerPhone, receivedText);
+            if ("AUDIO".equalsIgnoreCase(message.getMessageType())) {
+
+                log.info("Message audio détecté : {}", message.getWhatsappMessageId());
+
+                byte[] audio = whatsAppClient.downloadAudio(
+                        message.getMediaId()
+                );
+
+                receivedText = audioTranscriptionService.transcribe(audio);
+
+                log.info("Transcription audio terminée pour {}", customerPhone);
+
+            } else if ("TEXT".equalsIgnoreCase(message.getMessageType())) {
+
+                receivedText = message.getMessageText();
+
+            } else {
+
+                receivedText = AUDIO_ERROR_MESSAGE;
+            }
+
+            String reply;
+
+            if (AUDIO_ERROR_MESSAGE.equals(receivedText)) {
+                reply = AUDIO_ERROR_MESSAGE;
+            } else {
+                reply = buildReply(customerPhone, receivedText);
+            }
 
             var response = whatsAppClient.sendTextMessage(
                     customerPhone,
@@ -76,20 +115,31 @@ public class WebhookMessageProcessor {
 
         } catch (Exception exception) {
 
-            message.markFailed();
-            messageRepository.save(message);
-
             log.error(
                     "ÉCHEC DU TRAITEMENT DU MESSAGE {} : {}",
                     message.getWhatsappMessageId(),
                     exception.getMessage(),
                     exception
             );
+
+            try {
+                whatsAppClient.sendTextMessage(
+                        message.getSender(),
+                        AUDIO_ERROR_MESSAGE
+                );
+            } catch (Exception sendException) {
+                log.error("Impossible d'envoyer le message d'erreur : {}",
+                        sendException.getMessage());
+            }
+
+            message.markFailed();
+            messageRepository.save(message);
         }
     }
 
     private String buildReply(String customerPhone, String receivedText) {
 
+        // 1. Annulation : règle Java stricte.
         if (quoteMessageParser.isCancelMessage(receivedText)) {
             try {
                 return orderService.cancelActiveQuote(customerPhone);
@@ -98,6 +148,7 @@ public class WebhookMessageProcessor {
             }
         }
 
+        // 2. Validation : règle Java stricte.
         Integer quoteNumber =
                 quoteMessageParser.extractQuoteNumber(receivedText);
 
@@ -121,15 +172,24 @@ public class WebhookMessageProcessor {
             }
         }
 
+        // 3. Réponse vague : ne jamais confirmer automatiquement.
         if (receivedText != null
                 && receivedText.trim().equalsIgnoreCase("oui")) {
             return "Pour confirmer votre commande, veuillez écrire exactement : "
                     + "Je valide le devis [numéro].";
         }
 
-        return "Bonjour ! Votre message a bien été reçu par PIOLET.\n"
-                + "Pour confirmer un devis, écrivez : "
-                + "Je valide le devis [numéro].\n"
-                + "Pour annuler le devis actif, écrivez : Annuler.";
+        // 4. Compréhension du message avec Gemini.
+        try {
+            return aiConversationService.process(
+                    customerPhone,
+                    receivedText
+            );
+        } catch (AiProcessingException exception) {
+            log.error("Erreur de compréhension IA : {}", exception.getMessage());
+
+            return "Désolé, je ne peux pas traiter votre demande actuellement. "
+                    + "Veuillez réessayer dans quelques instants.";
+        }
     }
 }

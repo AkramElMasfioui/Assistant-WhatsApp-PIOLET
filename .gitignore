@@ -47,3 +47,5 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.bak
+
+piolet-whats/src/main/resources/application.properties

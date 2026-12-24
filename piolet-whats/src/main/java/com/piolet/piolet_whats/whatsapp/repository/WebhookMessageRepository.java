@@ -24,6 +24,9 @@ public interface WebhookMessageRepository
             whatsapp_message_id,
             sender,
             message_text,
+            message_type,
+            media_id,
+            mime_type,
             received_at,
             status
         )
@@ -31,6 +34,9 @@ public interface WebhookMessageRepository
             :messageId,
             :sender,
             :messageText,
+            :messageType,
+            :mediaId,
+            :mimeType,
             :receivedAt,
             'RECEIVED'
         )
@@ -40,6 +46,9 @@ public interface WebhookMessageRepository
             @Param("messageId") String messageId,
             @Param("sender") String sender,
             @Param("messageText") String messageText,
+            @Param("messageType") String messageType,
+            @Param("mediaId") String mediaId,
+            @Param("mimeType") String mimeType,
             @Param("receivedAt") Instant receivedAt
     );
 }

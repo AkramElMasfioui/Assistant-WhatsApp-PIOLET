@@ -1,16 +1,24 @@
-# PIOLET Test Technique
+# Assistant WhatsApp PIOLET
 
 ## Présentation
 
-Ce dépôt contient deux exercices indépendants réalisés dans le cadre d'un test technique.
+Application intelligente permettant aux clients de commander des matériaux de construction via WhatsApp.
 
-### Exercice 1 : Assistant de commande WhatsApp – PIOLET
+Le projet utilise Spring Boot et Spring AI pour comprendre les demandes en langage naturel, gérer les devis et les commandes, et traiter les messages vocaux.
 
-Développement d'un assistant permettant aux clients de commander des matériaux de construction via WhatsApp.
+## Fonctionnalités implémentées
 
-### Exercice 2 : Assistant médical WhatsApp
-
-Réception des résultats d'analyses médicales au format PDF via WhatsApp et transmission de l'ordonnance après autorisation explicite du médecin.
+- Réception et traitement des messages WhatsApp via WhatsApp Cloud API.
+- Gestion des messages entrants et prévention des doublons.
+- Catalogue des produits avec prix et stocks.
+- Calcul des devis selon la surface ou le nombre de pièces.
+- Création, modification, annulation et validation des devis.
+- Confirmation des commandes et réservation transactionnelle du stock.
+- Compréhension des messages en français avec Google Gemini et Spring AI.
+- Consultation du catalogue par l'IA via un outil en lecture seule.
+- Gestion des demandes ambiguës avec une question de clarification.
+- Téléchargement et transcription des messages vocaux WhatsApp.
+- Suppression des fichiers audio temporaires.
 
 ## Technologies
 
@@ -18,64 +26,93 @@ Réception des résultats d'analyses médicales au format PDF via WhatsApp et tr
 - Spring Boot 4.x
 - Maven
 - Spring AI 2.x
+- Google Gemini
 - Spring Data JPA
+- PostgreSQL
 - Flyway
-- H2 Database
 - WhatsApp Cloud API
+- REST API
+- JUnit
 
-## Structure du projet
+## Architecture
 
-```text
-piolet-test/
-├── piolet-order/
-├── medical-assistant/
-├── .gitignore
-├── .env.example
-└── README.md
+Le projet est organisé en deux niveaux :
+
+- `pom.xml` : configuration Maven parent.
+- `piolet-whats/` : application Spring Boot.
+
+Les principaux packages de l'application :
+
+- `ai` : compréhension des messages et intégration Spring AI.
+- `config` : configuration de l'application et sécurité.
+- `order` : gestion des devis et commandes.
+- `whatsapp` : webhook, communication WhatsApp et traitement des messages.
+- `admin` : fonctionnalités d'administration.
+- `prescription` : espace prévu pour l'exercice médical.
+
+## Prérequis
+
+- JDK 17 ou supérieur.
+- Maven (ou le wrapper Maven fourni).
+- PostgreSQL.
+- Un compte Meta Developer avec WhatsApp Cloud API.
+- Une clé API Google Gemini.
+
+## Configuration
+
+1. Créer une base de données PostgreSQL nommée `piolet_db`.
+2. Configurer les propriétés de connexion à PostgreSQL.
+3. Renseigner les paramètres WhatsApp Cloud API.
+4. Configurer la clé API Google Gemini.
+5. Configurer le token de vérification du webhook.
+
+Les paramètres sensibles doivent rester dans la configuration locale et ne jamais être publiés sur GitHub.
+
+Ne jamais publier `application.properties`, les tokens WhatsApp ou les clés API.
+
+## Compilation et tests
+
+Depuis le dossier `piolet-whats` :
+
+```powershell
+.\mvnw.cmd clean test
 ```
 
-## Livrables
+## Démarrage
 
-### Exercice 1 – PIOLET
-- [ ] Réception des messages WhatsApp.
-- [ ] Compréhension des demandes clients.
-- [ ] Gestion des produits et des prix.
-- [ ] Vérification des stocks.
-- [ ] Gestion des quantités et des commandes.
-- [ ] Réponse automatique au client.
+Depuis le dossier `piolet-whats` :
 
-### Exercice 2 – Assistant médical
-- [ ] Réception des PDF via WhatsApp.
-- [ ] Extraction des informations des analyses.
-- [ ] Traitement et interprétation assistés par IA.
-- [ ] Validation obligatoire par un médecin.
-- [ ] Envoi de l'ordonnance autorisée.
+```powershell
+.\mvnw.cmd spring-boot:run
+```
 
-## Commandes testées
+L'application démarre par défaut sur le port `8080`.
 
-| Commande | Objectif |
-|---|---|
-| `git clone` | Cloner le dépôt |
-| `git status` | Vérifier l'état Git |
-| `git switch` | Changer de branche |
-| `git add` | Ajouter des fichiers |
-| `git commit` | Enregistrer les modifications |
-| `git push` | Publier les modifications |
+## API principales
 
-## Étapes proposées
-
-1. Préparation du dépôt GitHub.
-2. Création de la structure Spring Boot.
-3. Mise en place de la communication WhatsApp en simulation.
-4. Développement de l'exercice PIOLET.
-5. Développement de l'exercice médical.
-6. Intégration et tests.
-7. Documentation finale.
+| Endpoint | Méthode | Description |
+|---|---|---|
+| `/webhook/whatsapp` | GET/POST | Vérification et réception des webhooks WhatsApp |
+| `/api/products` | GET | Consultation du catalogue |
+| `/api/quotes` | POST | Création d'un devis |
+| `/api/orders/confirm` | POST | Confirmation d'un devis |
+| `/api/ai/understand` | POST | Test de compréhension des messages |
+| `/actuator/health` | GET | État de santé de l'application |
 
 ## Règles métier et sécurité
 
-- Le LLM sert uniquement à comprendre les messages.
-- Les prix, quantités et stocks sont gérés par le code Java.
-- Une ordonnance ne peut être envoyée qu'après autorisation explicite du médecin.
-- Aucun secret ou token ne doit être stocké dans Git.
-- Les données médicales doivent être protégées et accessibles uniquement aux personnes autorisées.
+- Le LLM interprète les demandes, mais ne calcule jamais les prix.
+- Les prix, quantités et stocks sont contrôlés par Java.
+- La réservation du stock est transactionnelle.
+- La validation d'un devis exige une phrase de confirmation stricte.
+- Les messages WhatsApp en double ne doivent pas créer plusieurs commandes.
+- Les secrets et clés API ne doivent jamais être versionnés.
+- Les données médicales de l'exercice 2 nécessiteront des contrôles d'accès et une validation médicale explicite.
+
+## Exercice 2 : Assistant médical WhatsApp
+
+Cette partie prévoit la réception de résultats médicaux au format PDF et la transmission d'une ordonnance uniquement après autorisation explicite d'un médecin. Elle reste à développer.
+
+## État du projet
+
+L'exercice 1 (assistant de commande PIOLET) est implémenté et testé sur les scénarios principaux, notamment les messages texte, les messages vocaux, les devis et les commandes.
