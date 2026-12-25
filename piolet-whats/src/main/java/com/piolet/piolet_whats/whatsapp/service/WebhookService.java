@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 import java.time.Instant;
+import java.util.Locale;
 
 @Service
 public class WebhookService {
@@ -53,6 +54,15 @@ public class WebhookService {
                     String messageText =
                             message.path("text").path("body").asText(null);
 
+                    String rawMessageType = message.path("type").asText("text");
+                    if (rawMessageType.isBlank()) {
+                        rawMessageType = "text";
+                    }
+                    JsonNode media = message.path(rawMessageType);
+                    String messageType = rawMessageType.toUpperCase(Locale.ROOT);
+                    String mediaId = media.path("id").asText(null);
+                    String mimeType = media.path("mime_type").asText(null);
+
                     Instant receivedAt = parseTimestamp(
                             message.path("timestamp").asText(null)
                     );
@@ -62,6 +72,9 @@ public class WebhookService {
                             messageId,
                             sender,
                             messageText,
+                            messageType,
+                            mediaId,
+                            mimeType,
                             receivedAt
                     );
 

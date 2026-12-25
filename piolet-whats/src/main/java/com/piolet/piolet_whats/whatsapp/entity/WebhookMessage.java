@@ -26,6 +26,15 @@ public class WebhookMessage {
     @Column(name = "message_text")
     private String messageText;
 
+    @Column(name = "message_type", nullable = false)
+    private String messageType;
+
+    @Column(name = "media_id")
+    private String mediaId;
+
+    @Column(name = "mime_type")
+    private String mimeType;
+
     @Column(name = "received_at", nullable = false)
     private Instant receivedAt;
 
@@ -41,10 +50,25 @@ public class WebhookMessage {
             String messageText,
             Instant receivedAt
     ) {
+        this(whatsappMessageId, sender, messageText, receivedAt, "TEXT", null, null);
+    }
+
+    public WebhookMessage(
+            String whatsappMessageId,
+            String sender,
+            String messageText,
+            Instant receivedAt,
+            String messageType,
+            String mediaId,
+            String mimeType
+    ) {
         this.whatsappMessageId = whatsappMessageId;
         this.sender = sender;
         this.messageText = messageText;
         this.receivedAt = receivedAt;
+        this.messageType = messageType;
+        this.mediaId = mediaId;
+        this.mimeType = mimeType;
         this.status = "RECEIVED";
     }
 
@@ -62,6 +86,18 @@ public class WebhookMessage {
 
     public String getMessageText() {
         return messageText;
+    }
+
+    public String getMessageType() {
+        return messageType;
+    }
+
+    public String getMediaId() {
+        return mediaId;
+    }
+
+    public String getMimeType() {
+        return mimeType;
     }
 
     public Instant getReceivedAt() {
