@@ -226,4 +226,4 @@ Il est déclenché lors des pushs sur `main` et des Pull Requests ciblant `main`
 
 **Akram El Masfioui**
 
-Projet réalisé dans le cadre d'un test technique pour le poste de Software Engineer & Agentic AI Engineer.
+
