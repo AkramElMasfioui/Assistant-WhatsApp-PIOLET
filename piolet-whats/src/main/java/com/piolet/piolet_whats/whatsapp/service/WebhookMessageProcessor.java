@@ -3,6 +3,7 @@ package com.piolet.piolet_whats.whatsapp.service;
 
 import com.piolet.piolet_whats.ai.AiConversationService;
 import com.piolet.piolet_whats.ai.AiProcessingException;
+import com.piolet.piolet_whats.medical.service.IncomingMedicalPdfService;
 import com.piolet.piolet_whats.whatsapp.entity.WebhookMessage;
 import com.piolet.piolet_whats.whatsapp.repository.WebhookMessageRepository;
 import com.piolet.piolet_whats.order.OrderService;
@@ -30,6 +31,7 @@ public class WebhookMessageProcessor {
     private final OrderService orderService;
     private final QuoteMessageParser quoteMessageParser;
     private final AiConversationService aiConversationService;
+    private final IncomingMedicalPdfService incomingMedicalPdfService;
 
     public WebhookMessageProcessor(
             WebhookMessageRepository messageRepository,
@@ -37,7 +39,8 @@ public class WebhookMessageProcessor {
             AudioTranscriptionService audioTranscriptionService,
             OrderService orderService,
             QuoteMessageParser quoteMessageParser,
-            AiConversationService aiConversationService
+            AiConversationService aiConversationService,
+            IncomingMedicalPdfService incomingMedicalPdfService
     ) {
         this.messageRepository = messageRepository;
         this.whatsAppClient = whatsAppClient;
@@ -45,28 +48,64 @@ public class WebhookMessageProcessor {
         this.orderService = orderService;
         this.quoteMessageParser = quoteMessageParser;
         this.aiConversationService = aiConversationService;
+        this.incomingMedicalPdfService = incomingMedicalPdfService;
     }
 
     @Async
     public void processMessage(Long messageId) {
-
-        log.info("PROCESSOR DÉMARRÉ POUR ID = {}", messageId);
 
         WebhookMessage message = messageRepository.findById(messageId)
                 .orElseThrow(() ->
                         new IllegalArgumentException("Message introuvable")
                 );
 
+        boolean medicalDocument =
+                "DOCUMENT".equalsIgnoreCase(message.getMessageType());
+
         try {
             message.markProcessing();
             messageRepository.save(message);
 
             String customerPhone = message.getSender();
+
+            // Traitement médical isolé : aucun appel à Gemini.
+            if (medicalDocument) {
+
+                String medicalReply;
+
+                if (!"application/pdf".equalsIgnoreCase(message.getMimeType())) {
+                    medicalReply = incomingMedicalPdfService.process(
+                            message.getWhatsappMessageId(),
+                            customerPhone,
+                            null
+                    );
+                } else {
+                    medicalReply = incomingMedicalPdfService.process(
+                            message.getWhatsappMessageId(),
+                            customerPhone,
+                            message.getMediaId()
+                    );
+                }
+
+                // Réponse au patient sans transmettre le document à l'IA.
+                if (medicalReply != null && !medicalReply.isBlank()) {
+                    whatsAppClient.sendTextMessage(
+                            customerPhone,
+                            medicalReply
+                    );
+                }
+
+                message.markProcessed();
+                messageRepository.save(message);
+                return;
+            }
+
             String receivedText;
 
             if ("AUDIO".equalsIgnoreCase(message.getMessageType())) {
 
-                log.info("Message audio détecté : {}", message.getWhatsappMessageId());
+                log.info("Message audio détecté : {}",
+                        message.getWhatsappMessageId());
 
                 byte[] audio = whatsAppClient.downloadAudio(
                         message.getMediaId()
@@ -74,7 +113,7 @@ public class WebhookMessageProcessor {
 
                 receivedText = audioTranscriptionService.transcribe(audio);
 
-                log.info("Transcription audio terminée pour {}", customerPhone);
+                log.info("Transcription audio terminée.");
 
             } else if ("TEXT".equalsIgnoreCase(message.getMessageType())) {
 
@@ -100,36 +139,40 @@ public class WebhookMessageProcessor {
 
             if (response == null
                     || response.messages() == null
-                    || response.messages().isEmpty()) {
+                    || response.messages().isEmpty()
+                    || response.messages().get(0).id() == null
+                    || response.messages().get(0).id().isBlank()) {
                 throw new IllegalStateException(
                         "Meta n'a retourné aucun identifiant de message."
                 );
             }
-
-            String sentMessageId = response.messages().get(0).id();
-
-            log.info("Réponse WhatsApp acceptée par Meta : {}", sentMessageId);
 
             message.markProcessed();
             messageRepository.save(message);
 
         } catch (Exception exception) {
 
-            log.error(
-                    "ÉCHEC DU TRAITEMENT DU MESSAGE {} : {}",
-                    message.getWhatsappMessageId(),
-                    exception.getMessage(),
-                    exception
-            );
-
-            try {
-                whatsAppClient.sendTextMessage(
-                        message.getSender(),
-                        AUDIO_ERROR_MESSAGE
+            // Ne jamais journaliser le contenu ou les erreurs détaillées
+            // d'un document médical.
+            if (medicalDocument) {
+                log.error("Échec du traitement médical du message {}",
+                        message.getWhatsappMessageId());
+            } else {
+                log.error(
+                        "Échec du traitement du message {} : {}",
+                        message.getWhatsappMessageId(),
+                        exception.getMessage(),
+                        exception
                 );
-            } catch (Exception sendException) {
-                log.error("Impossible d'envoyer le message d'erreur : {}",
-                        sendException.getMessage());
+
+                try {
+                    whatsAppClient.sendTextMessage(
+                            message.getSender(),
+                            AUDIO_ERROR_MESSAGE
+                    );
+                } catch (Exception sendException) {
+                    log.error("Impossible d'envoyer le message d'erreur.");
+                }
             }
 
             message.markFailed();
@@ -139,7 +182,6 @@ public class WebhookMessageProcessor {
 
     private String buildReply(String customerPhone, String receivedText) {
 
-        // 1. Annulation : règle Java stricte.
         if (quoteMessageParser.isCancelMessage(receivedText)) {
             try {
                 return orderService.cancelActiveQuote(customerPhone);
@@ -148,7 +190,6 @@ public class WebhookMessageProcessor {
             }
         }
 
-        // 2. Validation : règle Java stricte.
         Integer quoteNumber =
                 quoteMessageParser.extractQuoteNumber(receivedText);
 
@@ -172,21 +213,19 @@ public class WebhookMessageProcessor {
             }
         }
 
-        // 3. Réponse vague : ne jamais confirmer automatiquement.
         if (receivedText != null
                 && receivedText.trim().equalsIgnoreCase("oui")) {
             return "Pour confirmer votre commande, veuillez écrire exactement : "
                     + "Je valide le devis [numéro].";
         }
 
-        // 4. Compréhension du message avec Gemini.
         try {
             return aiConversationService.process(
                     customerPhone,
                     receivedText
             );
         } catch (AiProcessingException exception) {
-            log.error("Erreur de compréhension IA : {}", exception.getMessage());
+            log.error("Erreur de compréhension IA.");
 
             return "Désolé, je ne peux pas traiter votre demande actuellement. "
                     + "Veuillez réessayer dans quelques instants.";

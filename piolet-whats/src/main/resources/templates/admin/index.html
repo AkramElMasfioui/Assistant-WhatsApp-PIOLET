@@ -1,0 +1,646 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Administration médicale - PIOLET</title>
+
+    <meta name="_csrf" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:content="${_csrf.headerName}">
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f9;
+            margin: 0;
+            padding: 25px;
+            color: #263238;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: auto;
+        }
+
+        h1, h2 {
+            color: #174c70;
+        }
+
+        section {
+            background: white;
+            padding: 22px;
+            margin: 20px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px #00000012;
+        }
+
+        h2 {
+            margin-top: 0;
+        }
+
+        input, select, button {
+            display: block;
+            width: 100%;
+            box-sizing: border-box;
+            padding: 10px;
+            margin: 10px 0;
+        }
+
+        button {
+            background: #176b87;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #104e65;
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .logout {
+            width: auto;
+            background: #555;
+        }
+
+        .message {
+            margin-top: 10px;
+            font-weight: bold;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+
+        th, td {
+            border: 1px solid #ddd;
+            padding: 9px;
+            text-align: left;
+            overflow-wrap: anywhere;
+        }
+
+        th {
+            background: #edf2f5;
+        }
+
+        .small-button {
+            width: auto;
+            padding: 7px 12px;
+        }
+    </style>
+</head>
+
+<body>
+<div class="container">
+
+    <h1>Administration médicale PIOLET</h1>
+    <p>Gestion du médecin, des patients et des ordonnances.</p>
+
+    <form th:action="@{/logout}" method="post">
+        <button class="logout" type="submit">Déconnexion</button>
+    </form>
+
+    <!-- 1. Configuration WhatsApp -->
+    <section>
+        <h2>1. Configuration WhatsApp du médecin</h2>
+
+        <form id="configForm">
+            <label>Numéro professionnel</label>
+            <input type="text" id="professionalPhone"
+                   placeholder="+212600000000" required>
+
+            <label>Phone Number ID Meta</label>
+            <input type="text" id="phoneNumberId" required>
+
+            <button type="submit">Enregistrer la configuration</button>
+        </form>
+
+        <p id="configMessage" class="message"></p>
+    </section>
+
+    <!-- 2. Patients -->
+    <section>
+        <h2>2. Ajouter un patient</h2>
+
+        <form id="patientForm">
+            <label>Nom complet</label>
+            <input type="text" id="patientName" required>
+
+            <label>Numéro international</label>
+            <input type="text" id="patientPhone"
+                   placeholder="+212600000000" required>
+
+            <button type="submit">Enregistrer le patient</button>
+        </form>
+
+        <p id="patientMessage" class="message"></p>
+
+        <h3>Liste des patients</h3>
+
+        <button type="button" id="loadPatients">
+            Actualiser les patients
+        </button>
+
+        <div id="patientsList"></div>
+    </section>
+
+    <!-- 3. Ordonnances -->
+    <section>
+        <h2>3. Téléverser une ordonnance PDF</h2>
+
+        <form id="prescriptionForm">
+            <label>Patient</label>
+            <select id="prescriptionPatient" required>
+                <option value="">Sélectionner un patient</option>
+            </select>
+
+            <label>Référence de l'analyse</label>
+            <input type="text" id="analysisReference" required>
+
+            <label>Fichier PDF</label>
+            <input type="file" id="prescriptionFile"
+                   accept="application/pdf,.pdf" required>
+
+            <button type="submit">Téléverser l'ordonnance</button>
+        </form>
+
+        <p id="prescriptionMessage" class="message"></p>
+
+        <h3>Ordonnances enregistrées</h3>
+
+        <button type="button" id="loadPrescriptions">
+            Actualiser les ordonnances
+        </button>
+
+        <div id="prescriptionsList"></div>
+    </section>
+
+    <!-- 4. Journal -->
+    <section>
+        <h2>4. Journal des envois WhatsApp</h2>
+
+        <button type="button" id="loadLogs">
+            Actualiser le journal
+        </button>
+
+        <div id="logsList"></div>
+    </section>
+
+    <!-- 5. Documents à vérifier -->
+    <section>
+        <h2>5. Documents médicaux à vérifier</h2>
+
+        <p>
+            Documents qui nécessitent une vérification manuelle.
+        </p>
+
+        <button type="button" id="loadReviewCases">
+            Actualiser les dossiers
+        </button>
+
+        <div id="reviewCasesList"></div>
+    </section>
+
+</div>
+
+<script>
+    const csrfToken =
+        document.querySelector('meta[name="_csrf"]').content;
+
+    const csrfHeader =
+        document.querySelector('meta[name="_csrf_header"]').content;
+
+    async function api(url, options = {}) {
+        options.credentials = "same-origin";
+        options.headers = options.headers || {};
+
+        if (csrfToken && csrfHeader) {
+            options.headers[csrfHeader] = csrfToken;
+        }
+
+        const response = await fetch(url, options);
+
+        if (!response.ok) {
+            const message = await response.text();
+            throw new Error(message || "Erreur HTTP " + response.status);
+        }
+
+        if (response.status === 204) {
+            return null;
+        }
+
+        return response.json();
+    }
+
+    function showMessage(id, message, success = true) {
+        const element = document.getElementById(id);
+        element.textContent = message;
+        element.style.color = success ? "green" : "red";
+    }
+
+    function createTable(headers, rows) {
+        const table = document.createElement("table");
+        const thead = document.createElement("thead");
+        const headerRow = document.createElement("tr");
+
+        headers.forEach(header => {
+            const th = document.createElement("th");
+            th.textContent = header;
+            headerRow.appendChild(th);
+        });
+
+        thead.appendChild(headerRow);
+        table.appendChild(thead);
+
+        const tbody = document.createElement("tbody");
+
+        rows.forEach(row => {
+            const tr = document.createElement("tr");
+
+            row.forEach(value => {
+                const td = document.createElement("td");
+
+                if (value instanceof Node) {
+                    td.appendChild(value);
+                } else {
+                    td.textContent = value == null ? "" : String(value);
+                }
+
+                tr.appendChild(td);
+            });
+
+            tbody.appendChild(tr);
+        });
+
+        table.appendChild(tbody);
+        return table;
+    }
+
+    // Configuration WhatsApp
+    async function loadConfig() {
+        try {
+            const config = await api("/api/medical/config");
+
+            if (config) {
+                document.getElementById("professionalPhone").value =
+                    config.professionalPhone || "";
+
+                document.getElementById("phoneNumberId").value =
+                    config.phoneNumberId || "";
+            }
+        } catch (error) {
+            showMessage("configMessage", error.message, false);
+        }
+    }
+
+    document.getElementById("configForm")
+        .addEventListener("submit", async event => {
+            event.preventDefault();
+
+            try {
+                await api("/api/medical/config", {
+                    method: "PUT",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        professionalPhone:
+                        document.getElementById("professionalPhone").value,
+                        phoneNumberId:
+                        document.getElementById("phoneNumberId").value
+                    })
+                });
+
+                showMessage("configMessage", "Configuration enregistrée.");
+            } catch (error) {
+                showMessage("configMessage", error.message, false);
+            }
+        });
+
+    // Patients
+    async function loadPatients() {
+        const patients = await api("/api/medical/patients");
+        const list = document.getElementById("patientsList");
+        const select = document.getElementById("prescriptionPatient");
+
+        list.replaceChildren();
+        select.replaceChildren();
+
+        const firstOption = document.createElement("option");
+        firstOption.value = "";
+        firstOption.textContent = "Sélectionner un patient";
+        select.appendChild(firstOption);
+
+        const rows = patients.map(patient => {
+            const option = document.createElement("option");
+            option.value = patient.id;
+            option.textContent =
+                patient.fullName + " - " + patient.phoneNumber;
+
+            select.appendChild(option);
+
+            return [
+                patient.id,
+                patient.fullName,
+                patient.phoneNumber
+            ];
+        });
+
+        list.appendChild(createTable(
+            ["ID", "Nom complet", "Téléphone"],
+            rows
+        ));
+    }
+
+    document.getElementById("patientForm")
+        .addEventListener("submit", async event => {
+            event.preventDefault();
+
+            try {
+                await api("/api/medical/patients", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        fullName:
+                        document.getElementById("patientName").value,
+                        phoneNumber:
+                        document.getElementById("patientPhone").value
+                    })
+                });
+
+                showMessage("patientMessage", "Patient enregistré.");
+                event.target.reset();
+                await loadPatients();
+
+            } catch (error) {
+                showMessage("patientMessage", error.message, false);
+            }
+        });
+
+    document.getElementById("loadPatients")
+        .addEventListener("click", async () => {
+            try {
+                await loadPatients();
+                showMessage("patientMessage", "Liste actualisée.");
+            } catch (error) {
+                showMessage("patientMessage", error.message, false);
+            }
+        });
+
+    // Ordonnances : autorisation et envoi WhatsApp
+    async function loadPrescriptions() {
+        const prescriptions = await api("/api/medical/prescriptions");
+        const list = document.getElementById("prescriptionsList");
+
+        list.replaceChildren();
+
+        const rows = prescriptions.map(prescription => {
+            const status = prescription.authorized
+                ? "Autorisée"
+                : "En attente";
+
+            let action;
+
+            if (!prescription.authorized) {
+                action = document.createElement("button");
+                action.className = "small-button";
+                action.textContent = "Autoriser";
+
+                action.addEventListener("click", async () => {
+                    const authorizedBy = prompt(
+                        "Nom du médecin qui autorise :"
+                    );
+
+                    if (!authorizedBy || !authorizedBy.trim()) return;
+
+                    try {
+                        await api(
+                            "/api/medical/prescriptions/" +
+                            prescription.id +
+                            "/authorize?authorizedBy=" +
+                            encodeURIComponent(authorizedBy.trim()),
+                            { method: "POST" }
+                        );
+
+                        alert("Ordonnance autorisée.");
+                        await loadPrescriptions();
+
+                    } catch (error) {
+                        alert(error.message);
+                    }
+                });
+
+            } else {
+                action = document.createElement("button");
+                action.className = "small-button";
+                action.textContent = "Envoyer le PDF";
+
+                action.addEventListener("click", async () => {
+                    const confirmed = confirm(
+                        "Confirmer l'envoi de cette ordonnance au patient ?"
+                    );
+
+                    if (!confirmed) return;
+
+                    action.disabled = true;
+
+                    try {
+                        await api(
+                            "/api/medical/prescriptions/" +
+                            prescription.id +
+                            "/send",
+                            { method: "POST" }
+                        );
+
+                        alert("Ordonnance envoyée avec succès sur WhatsApp.");
+
+                        await loadPrescriptions();
+                        await loadLogs();
+
+                    } catch (error) {
+                        alert("Échec de l'envoi : " + error.message);
+                        action.disabled = false;
+                    }
+                });
+            }
+
+            return [
+                prescription.id,
+                prescription.patient
+                    ? prescription.patient.fullName
+                    : "",
+                prescription.analysisReference,
+                prescription.originalFilename,
+                status,
+                action
+            ];
+        });
+
+        list.appendChild(createTable(
+            ["ID", "Patient", "Référence", "Fichier", "Statut", "Action"],
+            rows
+        ));
+    }
+
+    // Téléversement PDF
+    document.getElementById("prescriptionForm")
+        .addEventListener("submit", async event => {
+            event.preventDefault();
+
+            try {
+                const formData = new FormData();
+
+                formData.append(
+                    "patientId",
+                    document.getElementById("prescriptionPatient").value
+                );
+
+                formData.append(
+                    "analysisReference",
+                    document.getElementById("analysisReference").value
+                );
+
+                formData.append(
+                    "file",
+                    document.getElementById("prescriptionFile").files[0]
+                );
+
+                await api("/api/medical/prescriptions", {
+                    method: "POST",
+                    body: formData
+                });
+
+                showMessage(
+                    "prescriptionMessage",
+                    "Ordonnance téléversée. Autorisation encore nécessaire."
+                );
+
+                event.target.reset();
+                await loadPrescriptions();
+
+            } catch (error) {
+                showMessage("prescriptionMessage", error.message, false);
+            }
+        });
+
+    document.getElementById("loadPrescriptions")
+        .addEventListener("click", async () => {
+            try {
+                await loadPrescriptions();
+
+                showMessage(
+                    "prescriptionMessage",
+                    "Liste actualisée."
+                );
+
+            } catch (error) {
+                showMessage("prescriptionMessage", error.message, false);
+            }
+        });
+
+    // Journal des envois
+    async function loadLogs() {
+        const logs = await api("/api/medical/send-logs");
+        const list = document.getElementById("logsList");
+
+        list.replaceChildren();
+
+        const rows = logs.map(log => [
+            log.id,
+            log.prescription ? log.prescription.id : "",
+            log.recipientPhone,
+            log.status,
+            log.whatsappMessageId,
+            log.errorMessage,
+            log.sentAt
+        ]);
+
+        list.appendChild(createTable(
+            [
+                "ID",
+                "Ordonnance",
+                "Destinataire",
+                "Statut",
+                "Message WhatsApp",
+                "Erreur",
+                "Date"
+            ],
+            rows
+        ));
+    }
+
+    document.getElementById("loadLogs")
+        .addEventListener("click", async () => {
+            try {
+                await loadLogs();
+            } catch (error) {
+                alert(error.message);
+            }
+        });
+
+    // 5. Documents médicaux à vérifier
+    async function loadReviewCases() {
+        const list = document.getElementById("reviewCasesList");
+
+        try {
+            const cases = await api("/api/medical/review-cases");
+
+            list.replaceChildren();
+
+            if (!cases || cases.length === 0) {
+                list.textContent = "Aucun document à vérifier.";
+                return;
+            }
+
+            const rows = cases.map(item => [
+                item.senderPhone,
+                item.reasonCode,
+                item.status,
+                item.createdAt
+            ]);
+
+            list.appendChild(createTable(
+                ["Téléphone expéditeur", "Motif", "Statut", "Date"],
+                rows
+            ));
+
+        } catch (error) {
+            list.textContent =
+                "Impossible de charger les dossiers à vérifier.";
+        }
+    }
+
+    document.getElementById("loadReviewCases")
+        .addEventListener("click", async () => {
+            await loadReviewCases();
+        });
+
+    // Initialisation
+    async function initialize() {
+        await loadConfig();
+
+        try {
+            await loadPatients();
+            await loadPrescriptions();
+            await loadLogs();
+            await loadReviewCases();
+        } catch (error) {
+            console.error(error);
+        }
+    }
+
+    initialize();
+</script>
+
+</body>
+</html>
