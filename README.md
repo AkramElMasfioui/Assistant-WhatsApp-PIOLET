@@ -1,76 +1,182 @@
 # Assistant WhatsApp PIOLET
 
-## Présentation
+## 1. Présentation
 
-Application intelligente permettant aux clients de commander des matériaux de construction via WhatsApp.
+**Assistant WhatsApp PIOLET** est un projet d'assistant intelligent conçu pour automatiser certaines interactions métier via WhatsApp.
 
-Le projet utilise Spring Boot et Spring AI pour comprendre les demandes en langage naturel, gérer les devis et les commandes, et traiter les messages vocaux.
+Le projet regroupe deux cas d'utilisation :
 
-## Fonctionnalités implémentées
+- **PIOLET Order Assistant** : assistant de commande de matériaux de construction.
+- **Medical Assistant** : assistant de transmission sécurisée de documents médicaux autorisés.
 
-- Réception et traitement des messages WhatsApp via WhatsApp Cloud API.
-- Gestion des messages entrants et prévention des doublons.
-- Catalogue des produits avec prix et stocks.
-- Calcul des devis selon la surface ou le nombre de pièces.
-- Création, modification, annulation et validation des devis.
-- Confirmation des commandes et réservation transactionnelle du stock.
-- Compréhension des messages en français avec Google Gemini et Spring AI.
-- Consultation du catalogue par l'IA via un outil en lecture seule.
-- Gestion des demandes ambiguës avec une question de clarification.
-- Téléchargement et transcription des messages vocaux WhatsApp.
-- Suppression des fichiers audio temporaires.
+L'objectif est de combiner les capacités d'un modèle d'intelligence artificielle avec des règles métier contrôlées par le backend Java.
 
-## Technologies
+## 2. Objectifs du projet
 
-- Java 17
-- Spring Boot 4.x
-- Maven
-- Spring AI 2.x
-- Google Gemini
-- Spring Data JPA
-- PostgreSQL
-- Flyway
-- WhatsApp Cloud API
-- REST API
-- JUnit
+### Assistant de commande
 
-## Architecture
+- Recevoir les messages des clients via WhatsApp.
+- Comprendre les demandes en langage naturel.
+- Identifier les produits et les quantités demandées.
+- Appliquer les règles métier côté Java.
+- Contrôler les prix, les quantités et les stocks côté backend.
 
-Le projet est organisé en deux niveaux :
+**Principe important :** le modèle IA interprète les messages, mais les calculs et les décisions métier restent sous le contrôle du backend.
 
-- `pom.xml` : configuration Maven parent.
-- `piolet-whats/` : application Spring Boot.
+### Assistant médical
 
-Les principaux packages de l'application :
+- Recevoir les documents médicaux envoyés via WhatsApp.
+- Identifier le patient et la référence du document.
+- Vérifier l'existence d'une prescription autorisée.
+- Contrôler les conditions avant tout envoi.
+- Transmettre le document uniquement lorsque les conditions sont satisfaites.
+- Éviter les envois multiples grâce à un mécanisme de contrôle.
 
-- `ai` : compréhension des messages et intégration Spring AI.
-- `config` : configuration de l'application et sécurité.
-- `order` : gestion des devis et commandes.
-- `whatsapp` : webhook, communication WhatsApp et traitement des messages.
-- `admin` : fonctionnalités d'administration.
-- `prescription` : espace prévu pour l'exercice médical.
+## 3. Architecture générale
 
-## Prérequis
+Le schéma suivant présente une architecture simplifiée du projet.
 
-- JDK 17 ou supérieur.
-- Maven (ou le wrapper Maven fourni).
+```mermaid
+flowchart TD
+    A[Client WhatsApp] --> B[WhatsApp Cloud API]
+    B --> C[Spring Boot Backend]
+    C --> D[Webhook Controller]
+    D --> E[Webhook Processor]
+    E --> F[Assistant IA]
+    E --> G[Order Assistant]
+    E --> H[Medical Assistant]
+    F --> G
+    G --> I[Business Rules]
+    H --> J[Prescription Verification]
+    I --> K[PostgreSQL]
+    J --> K
+    G --> B
+    H --> B
+```
+
+## 4. Technologies utilisées
+
+| Domaine | Technologies |
+|---|---|
+| Backend | Java 17, Spring Boot |
+| Intelligence artificielle | Spring AI, Gemini |
+| API | REST API, WhatsApp Cloud API |
+| Base de données | PostgreSQL |
+| Persistance | Spring Data JPA |
+| Migrations | Flyway |
+| Tests | JUnit |
+| Conteneurisation | Docker |
+| Infrastructure | Terraform |
+| CI/CD | GitHub Actions |
+| Gestion de versions | Git, GitHub |
+
+## 5. Structure du dépôt
+
+```text
+Assistant-WhatsApp-PIOLET/
+│
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+│
+├── data/
+│
+├── medical-assistant/
+│   └── README.md
+│
+├── piolet-order/
+│   └── README.md
+│
+├── piolet-whats/
+│   │
+│   ├── src/
+│   │   ├── main/
+│   │   │   ├── java/
+│   │   │   │   └── com/piolet/piolet_whats/
+│   │   │   │       ├── ai/
+│   │   │   │       ├── admin/
+│   │   │   │       ├── config/
+│   │   │   │       ├── order/
+│   │   │   │       ├── whatsapp/
+│   │   │   │       └── medical/
+│   │   │   │           └── prescription/
+│   │   │   │
+│   │   │   └── resources/
+│   │   │       ├── db/
+│   │   │       │   └── migration/
+│   │   │       └── templates/
+│   │   │
+│   │   └── test/
+│   │
+│   ├── infra/
+│   ├── Dockerfile
+│   ├── pom.xml
+│   └── mvnw
+│
+├── .env.example
+├── .gitignore
+├── pom.xml
+└── README.md
+```
+
+## 6. Configuration
+
+Avant de lancer l'application, configurer les éléments suivants :
+
+- Java 17.
 - PostgreSQL.
-- Un compte Meta Developer avec WhatsApp Cloud API.
-- Une clé API Google Gemini.
+- Les identifiants de connexion à la base de données.
+- Les paramètres WhatsApp Cloud API.
+- La clé API Gemini.
 
-## Configuration
+Les informations sensibles doivent être placées dans les variables d'environnement ou dans une configuration locale non versionnée.
 
-1. Créer une base de données PostgreSQL nommée `piolet_db`.
-2. Configurer les propriétés de connexion à PostgreSQL.
-3. Renseigner les paramètres WhatsApp Cloud API.
-4. Configurer la clé API Google Gemini.
-5. Configurer le token de vérification du webhook.
+Ne jamais publier les tokens, les clés API ou les mots de passe sur GitHub.
 
-Les paramètres sensibles doivent rester dans la configuration locale et ne jamais être publiés sur GitHub.
+Le fichier `.env.example` sert de modèle de configuration.
 
-Ne jamais publier `application.properties`, les tokens WhatsApp ou les clés API.
+## 7. Installation et démarrage
 
-## Compilation et tests
+### Prérequis
+
+- JDK 17
+- Maven (ou Maven Wrapper)
+- PostgreSQL
+- Docker (pour la conteneurisation)
+- Un compte Meta Developer pour WhatsApp Cloud API
+- Une clé API Gemini
+
+### Étape 1 : Cloner le dépôt
+
+```powershell
+git clone https://github.com/AkramElMasfioui/Assistant-WhatsApp-PIOLET.git
+```
+
+```powershell
+cd Assistant-WhatsApp-PIOLET
+```
+
+### Étape 2 : Configurer PostgreSQL
+
+Créer la base de données utilisée par l'application :
+
+```sql
+CREATE DATABASE piolet_db;
+```
+
+Configurer ensuite les paramètres de connexion dans l'environnement local.
+
+### Étape 3 : Configurer les API
+
+Configurer les variables nécessaires pour :
+
+- WhatsApp Cloud API.
+- Gemini API.
+- PostgreSQL.
+
+Ne pas intégrer les valeurs réelles des secrets dans le code source.
+
+### Étape 4 : Compiler et tester
 
 Depuis le dossier `piolet-whats` :
 
@@ -78,41 +184,174 @@ Depuis le dossier `piolet-whats` :
 .\mvnw.cmd clean test
 ```
 
-## Démarrage
+Pour exécuter la vérification Maven complète :
 
-Depuis le dossier `piolet-whats` :
+```powershell
+.\mvnw.cmd verify
+```
+
+### Étape 5 : Démarrer l'application
 
 ```powershell
 .\mvnw.cmd spring-boot:run
 ```
 
-L'application démarre par défaut sur le port `8080`.
+Cette commande est prévue pour le démarrage local après configuration des dépendances et des variables d'environnement.
 
-## API principales
+## 8. Tests et vérifications réalisés
 
-| Endpoint | Méthode | Description |
-|---|---|---|
-| `/webhook/whatsapp` | GET/POST | Vérification et réception des webhooks WhatsApp |
-| `/api/products` | GET | Consultation du catalogue |
-| `/api/quotes` | POST | Création d'un devis |
-| `/api/orders/confirm` | POST | Confirmation d'un devis |
-| `/api/ai/understand` | POST | Test de compréhension des messages |
-| `/actuator/health` | GET | État de santé de l'application |
+Les vérifications suivantes ont été exécutées avec succès dans l'environnement de développement.
 
-## Règles métier et sécurité
+| Vérification | Résultat |
+|---|---|
+| Maven `clean test` | BUILD SUCCESS |
+| Maven `verify` | BUILD SUCCESS |
+| Construction de l'image Docker | Réussie |
+| Démarrage du conteneur Docker | Vérifié |
+| Endpoint `/actuator/health` | UP |
+| Connexion PostgreSQL dans Docker | UP |
+| `terraform init` | Réussi |
+| `terraform fmt -check -recursive` | Réussi |
+| `terraform validate` | Configuration valide |
 
-- Le LLM interprète les demandes, mais ne calcule jamais les prix.
-- Les prix, quantités et stocks sont contrôlés par Java.
-- La réservation du stock est transactionnelle.
-- La validation d'un devis exige une phrase de confirmation stricte.
-- Les messages WhatsApp en double ne doivent pas créer plusieurs commandes.
-- Les secrets et clés API ne doivent jamais être versionnés.
-- Les données médicales de l'exercice 2 nécessiteront des contrôles d'accès et une validation médicale explicite.
+### Vérification de santé
 
-## Exercice 2 : Assistant médical WhatsApp
+Endpoint :
 
-Cette partie prévoit la réception de résultats médicaux au format PDF et la transmission d'une ordonnance uniquement après autorisation explicite d'un médecin. Elle reste à développer.
+```text
+http://localhost:8080/actuator/health
+```
 
-## État du projet
+Commande PowerShell :
 
-L'exercice 1 (assistant de commande PIOLET) est implémenté et testé sur les scénarios principaux, notamment les messages texte, les messages vocaux, les devis et les commandes.
+```powershell
+Invoke-RestMethod http://localhost:8080/actuator/health |
+ConvertTo-Json -Depth 5
+```
+
+Le statut global observé était `UP`, avec le composant PostgreSQL également `UP`.
+
+### Construction Docker
+
+Depuis la racine du dépôt :
+
+```powershell
+docker build -f piolet-whats/Dockerfile -t piolet-whats:phase11 .
+```
+
+Vérifier les conteneurs :
+
+```powershell
+docker ps -a
+```
+
+## 9. Intégration continue
+
+Le projet contient un workflow GitHub Actions :
+
+```text
+.github/workflows/ci.yml
+```
+
+Il prévoit trois vérifications :
+
+1. **Maven tests** : compilation et tests du backend.
+2. **Terraform validation** : formatage et validation de l'infrastructure.
+3. **Docker build** : construction de l'image Docker.
+
+Le workflow est configuré pour les pushs vers `main` et les Pull Requests ciblant `main`.
+
+L'exécution effective du workflow doit être vérifiée dans l'onglet **Actions** du dépôt GitHub.
+
+## 10. Sécurité et règles métier
+
+### Assistant de commande
+
+- Les prix ne sont pas déterminés par le modèle IA.
+- Les quantités et les stocks sont contrôlés côté backend.
+- Les règles métier sont exécutées par le code Java.
+
+### Assistant médical
+
+- Vérification du patient et de la référence du document.
+- Vérification de l'existence d'une prescription autorisée.
+- Envoi uniquement lorsque les conditions sont satisfaites.
+- Prévention des envois multiples.
+- En cas de doute ou d'échec incertain, le traitement nécessite une vérification.
+
+Les données médicales doivent être traitées avec une attention particulière à la confidentialité et aux autorisations d'accès.
+
+## 11. Démonstration
+
+Les scénarios de démonstration doivent être préparés et vérifiés avant la présentation.
+
+### Scénario 1 : Assistant de commande
+
+Exemple de message client :
+
+```text
+Bonjour, je voudrais un devis pour du ciment.
+```
+
+Puis :
+
+```text
+Je veux 20 sacs de ciment.
+```
+
+La démonstration doit permettre de présenter la compréhension du message et le traitement des règles métier.
+
+### Scénario 2 : Assistant médical
+
+Présenter le parcours de réception d'un document médical, la vérification de la prescription autorisée et la transmission du document au destinataire prévu.
+
+Un scénario de transmission PDF a été testé avec un destinataire autorisé.
+
+### Préparation de la démonstration
+
+- Tester les scénarios à l'avance.
+- Vérifier la connexion WhatsApp.
+- Vérifier que le backend et PostgreSQL fonctionnent.
+- Préparer des captures d'écran des étapes importantes.
+- Conserver des captures des résultats obtenus en cas de problème de connexion WhatsApp ou Internet.
+
+Les captures d'écran servent de support de démonstration et ne remplacent pas un test réel.
+
+## 12. Infrastructure
+
+Le dossier suivant contient les fichiers Terraform :
+
+```text
+piolet-whats/infra/
+```
+
+Les commandes de validation exécutées sont :
+
+```powershell
+terraform init
+```
+
+```powershell
+terraform fmt -check -recursive
+```
+
+```powershell
+terraform validate
+```
+
+La configuration Terraform a été validée. Aucun déploiement cloud (`terraform apply`) n'est déclaré comme réalisé.
+
+## 13. Améliorations possibles
+
+- Ajouter davantage de tests automatisés.
+- Renforcer la supervision et la journalisation.
+- Améliorer la gestion des erreurs WhatsApp.
+- Étendre les scénarios de commande.
+- Renforcer les contrôles de sécurité et de confidentialité.
+- Préparer le déploiement sur une infrastructure cloud.
+
+## 14. Auteur
+
+**Akram El Masfioui**
+
+Projet réalisé dans le cadre d'un test technique autour du développement logiciel, de l'intégration WhatsApp et des assistants intelligents.
