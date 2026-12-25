@@ -1,76 +1,147 @@
-# Assistant WhatsApp PIOLET
+# PIOLET – WhatsApp Assistant & Agentic AI
 
 ## Présentation
 
-Application intelligente permettant aux clients de commander des matériaux de construction via WhatsApp.
+PIOLET est un projet de test technique visant à développer un assistant intelligent connecté à WhatsApp, capable de traiter des demandes utilisateurs et d'automatiser certains processus métier de manière sécurisée.
 
-Le projet utilise Spring Boot et Spring AI pour comprendre les demandes en langage naturel, gérer les devis et les commandes, et traiter les messages vocaux.
+Le projet couvre deux cas d'utilisation :
 
-## Fonctionnalités implémentées
-
-- Réception et traitement des messages WhatsApp via WhatsApp Cloud API.
-- Gestion des messages entrants et prévention des doublons.
-- Catalogue des produits avec prix et stocks.
-- Calcul des devis selon la surface ou le nombre de pièces.
-- Création, modification, annulation et validation des devis.
-- Confirmation des commandes et réservation transactionnelle du stock.
-- Compréhension des messages en français avec Google Gemini et Spring AI.
-- Consultation du catalogue par l'IA via un outil en lecture seule.
-- Gestion des demandes ambiguës avec une question de clarification.
-- Téléchargement et transcription des messages vocaux WhatsApp.
-- Suppression des fichiers audio temporaires.
-
-## Technologies
-
-- Java 17
-- Spring Boot 4.x
-- Maven
-- Spring AI 2.x
-- Google Gemini
-- Spring Data JPA
-- PostgreSQL
-- Flyway
-- WhatsApp Cloud API
-- REST API
-- JUnit
+- **Assistant de commande :** comprendre les demandes de commande de matériaux de construction et gérer les informations commerciales.
+- **Assistant médical :** recevoir des documents médicaux au format PDF et transmettre les documents autorisés au médecin concerné, selon les règles de sécurité définies.
 
 ## Architecture
 
-Le projet est organisé en deux niveaux :
+```mermaid
+flowchart TD
+    A[Utilisateur WhatsApp] --> B[WhatsApp Cloud API]
+    B --> C[Spring Boot Webhook]
+    C --> D[Message Processor]
+    D --> E[Assistant IA]
+    D --> F[Module Commandes]
+    D --> G[Module Médical]
+    E --> H[Gemini API]
+    F --> I[(PostgreSQL)]
+    G --> I
+    D --> J[Réponse WhatsApp]
+```
 
-- `pom.xml` : configuration Maven parent.
-- `piolet-whats/` : application Spring Boot.
+## Technologies utilisées
 
-Les principaux packages de l'application :
+| Domaine | Technologies |
+|---|---|
+| Backend | Java 17, Spring Boot |
+| IA | Spring AI, Gemini API |
+| Messagerie | WhatsApp Cloud API |
+| Base de données | PostgreSQL, Spring Data JPA |
+| Migrations | Flyway |
+| Tests | JUnit, Maven |
+| Conteneurisation | Docker |
+| Infrastructure | Terraform |
+| CI/CD | GitHub Actions |
 
-- `ai` : compréhension des messages et intégration Spring AI.
-- `config` : configuration de l'application et sécurité.
-- `order` : gestion des devis et commandes.
-- `whatsapp` : webhook, communication WhatsApp et traitement des messages.
-- `admin` : fonctionnalités d'administration.
-- `prescription` : espace prévu pour l'exercice médical.
+## Fonctionnalités
+
+### 1. Assistant de commande
+
+- Réception des messages WhatsApp.
+- Compréhension des demandes utilisateurs avec l'IA.
+- Identification des produits et des quantités demandées.
+- Gestion des informations commerciales côté Java.
+- Contrôle des règles métier, des prix et des stocks.
+
+**Règle importante :** l'IA sert à comprendre les messages. Les calculs de prix, les quantités et les contrôles de stock sont gérés par le backend Java.
+
+### 2. Assistant médical
+
+- Réception des documents PDF via WhatsApp.
+- Identification du patient et du document concerné.
+- Vérification des autorisations.
+- Contrôle de l'existence d'une prescription autorisée.
+- Transmission du document au destinataire autorisé.
+- Prévention des envois multiples.
+- Gestion des cas nécessitant une vérification manuelle.
+
+### 3. Webhooks WhatsApp
+
+- Vérification du webhook.
+- Réception des événements WhatsApp.
+- Vérification de la signature des requêtes.
+- Traitement asynchrone des messages.
+- Gestion des messages dupliqués.
+
+## Structure du projet
+
+```text
+Assistant-WhatsApp-PIOLET/
+│
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+│
+├── data/
+│
+├── medical-assistant/
+│   └── README.md
+│
+├── piolet-order/
+│   └── README.md
+│
+├── piolet-whats/
+│   ├── src/
+│   │   ├── main/
+│   │   │   ├── java/com/piolet/piolet_whats/
+│   │   │   │   ├── admin/
+│   │   │   │   ├── ai/
+│   │   │   │   ├── config/
+│   │   │   │   ├── medical/
+│   │   │   │   │   └── prescription/
+│   │   │   │   ├── order/
+│   │   │   │   └── whatsapp/
+│   │   │   └── resources/
+│   │   │       ├── db/migration/
+│   │   │       └── templates/
+│   │   └── test/
+│   ├── infra/
+│   ├── Dockerfile
+│   └── pom.xml
+│
+├── .env.example
+├── .gitignore
+├── pom.xml
+└── README.md
+```
 
 ## Prérequis
 
-- JDK 17 ou supérieur.
-- Maven (ou le wrapper Maven fourni).
-- PostgreSQL.
-- Un compte Meta Developer avec WhatsApp Cloud API.
-- Une clé API Google Gemini.
+- JDK 17
+- Maven (ou Maven Wrapper fourni)
+- PostgreSQL
+- Docker (facultatif)
+- Un compte Meta Developer avec WhatsApp Cloud API
+- Une clé API Gemini
 
 ## Configuration
 
-1. Créer une base de données PostgreSQL nommée `piolet_db`.
-2. Configurer les propriétés de connexion à PostgreSQL.
-3. Renseigner les paramètres WhatsApp Cloud API.
-4. Configurer la clé API Google Gemini.
-5. Configurer le token de vérification du webhook.
+Configurer les variables d'environnement nécessaires avant de démarrer l'application.
 
-Les paramètres sensibles doivent rester dans la configuration locale et ne jamais être publiés sur GitHub.
+Exemple des variables à configurer :
 
-Ne jamais publier `application.properties`, les tokens WhatsApp ou les clés API.
+```properties
+SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/piolet_db
+SPRING_DATASOURCE_USERNAME=postgres
+SPRING_DATASOURCE_PASSWORD=your_password
 
-## Compilation et tests
+GEMINI_API_KEY=your_gemini_api_key
+
+WHATSAPP_ACCESS_TOKEN=your_whatsapp_access_token
+WHATSAPP_PHONE_NUMBER_ID=your_phone_number_id
+WHATSAPP_VERIFY_TOKEN=your_verify_token
+WHATSAPP_APP_SECRET=your_app_secret
+```
+
+Ne jamais publier les clés API, tokens ou mots de passe dans GitHub.
+
+## Lancement du projet
 
 Depuis le dossier `piolet-whats` :
 
@@ -78,41 +149,81 @@ Depuis le dossier `piolet-whats` :
 .\mvnw.cmd clean test
 ```
 
-## Démarrage
+Pour vérifier le projet :
 
-Depuis le dossier `piolet-whats` :
+```powershell
+.\mvnw.cmd verify
+```
+
+Pour démarrer l'application après configuration :
 
 ```powershell
 .\mvnw.cmd spring-boot:run
 ```
 
-L'application démarre par défaut sur le port `8080`.
+## Vérification de l'application
 
-## API principales
+Endpoint de santé :
 
-| Endpoint | Méthode | Description |
-|---|---|---|
-| `/webhook/whatsapp` | GET/POST | Vérification et réception des webhooks WhatsApp |
-| `/api/products` | GET | Consultation du catalogue |
-| `/api/quotes` | POST | Création d'un devis |
-| `/api/orders/confirm` | POST | Confirmation d'un devis |
-| `/api/ai/understand` | POST | Test de compréhension des messages |
-| `/actuator/health` | GET | État de santé de l'application |
+```http
+GET http://localhost:8080/actuator/health
+```
 
-## Règles métier et sécurité
+La réponse attendue lorsque l'application fonctionne correctement contient :
 
-- Le LLM interprète les demandes, mais ne calcule jamais les prix.
-- Les prix, quantités et stocks sont contrôlés par Java.
-- La réservation du stock est transactionnelle.
-- La validation d'un devis exige une phrase de confirmation stricte.
-- Les messages WhatsApp en double ne doivent pas créer plusieurs commandes.
-- Les secrets et clés API ne doivent jamais être versionnés.
-- Les données médicales de l'exercice 2 nécessiteront des contrôles d'accès et une validation médicale explicite.
+```json
+{
+  "status": "UP"
+}
+```
 
-## Exercice 2 : Assistant médical WhatsApp
+## Tests et validations réalisés
 
-Cette partie prévoit la réception de résultats médicaux au format PDF et la transmission d'une ordonnance uniquement après autorisation explicite d'un médecin. Elle reste à développer.
+| Élément | Résultat |
+|---|---|
+| Maven clean test | BUILD SUCCESS |
+| Maven verify | BUILD SUCCESS |
+| Construction Docker | Réussie |
+| Démarrage du conteneur | Vérifié |
+| PostgreSQL | UP |
+| Actuator Health | UP |
+| Terraform init | Réussi |
+| Terraform fmt | Réussi |
+| Terraform validate | Réussi |
+| Scénario médical PDF autorisé | Testé |
+| GitHub Actions | Workflow configuré, exécution à vérifier |
 
-## État du projet
+**Note :** Terraform a été initialisé et validé, mais aucun déploiement cloud (`terraform apply`) n'a été effectué.
 
-L'exercice 1 (assistant de commande PIOLET) est implémenté et testé sur les scénarios principaux, notamment les messages texte, les messages vocaux, les devis et les commandes.
+## CI/CD – GitHub Actions
+
+Un workflow GitHub Actions est configuré pour :
+
+- Exécuter les vérifications Maven.
+- Valider la configuration Terraform.
+- Construire l'image Docker.
+
+Il est déclenché lors des pushs sur `main` et des Pull Requests ciblant `main`.
+
+## Sécurité et règles métier
+
+- Les secrets sont configurés via des variables d'environnement.
+- Les requêtes webhook sont vérifiées.
+- Les messages sont traités de manière asynchrone.
+- Les messages dupliqués sont contrôlés.
+- Les documents médicaux sont transmis uniquement après vérification des autorisations.
+- Les opérations sensibles ne doivent pas être répétées automatiquement en cas de résultat d'envoi incertain.
+
+## Améliorations possibles
+
+- Renforcer les tests automatisés des scénarios métier.
+- Compléter les tests d'intégration WhatsApp.
+- Améliorer le monitoring et la journalisation.
+- Finaliser et tester tous les scénarios de l'assistant de commande.
+- Préparer un déploiement cloud.
+
+## Auteur
+
+**Akram El Masfioui**
+
+Projet réalisé dans le cadre d'un test technique pour le poste de Software Engineer & Agentic AI Engineer.
